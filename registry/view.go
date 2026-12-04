@@ -275,19 +275,63 @@ func defaultJobAccess(caller Caller, st JobStatus) bool {
 	return false
 }
 
+// jobGrace is how long a finished job is kept whatever room its result
+// takes: a minute, or KeepJobs when that is shorter.
+func (r *Registry) jobGrace() time.Duration {
+	grace := r.cfg.keepJobGrace
+	if r.cfg.keepJobs > 0 && r.cfg.keepJobs < grace {
+		return r.cfg.keepJobs
+	}
+	return grace
+}
+
 func (r *Registry) purgeJobs() {
-	if r.cfg.keepJobs <= 0 {
+	if r.cfg.keepJobs <= 0 && r.cfg.keepJobBytes <= 0 {
 		return
 	}
-	cutoff := time.Now().Add(-r.cfg.keepJobs)
+	now := time.Now()
+	cutoff := now.Add(-r.cfg.keepJobs)
+	// A job that only just finished is never dropped for room: whoever
+	// started it is about to read its result.
+	grace := now.Add(-r.jobGrace())
+	type finished struct {
+		id    string
+		ended time.Time
+		size  int64
+	}
+	var held []finished
+	var total int64
 	r.jobsMu.Lock()
 	purged := false
 	for id, j := range r.jobs {
 		j.mu.Lock()
-		expired := j.state.Terminal() && !j.ended.IsZero() && j.ended.Before(cutoff)
+		terminal := j.state.Terminal() && !j.ended.IsZero()
+		expired := r.cfg.keepJobs > 0 && terminal && j.ended.Before(cutoff)
+		ended, size := j.ended, int64(len(j.result))
 		j.mu.Unlock()
 		if expired {
 			delete(r.jobs, id)
+			purged = true
+			continue
+		}
+		if terminal && r.cfg.keepJobBytes > 0 {
+			total += size
+			if size > 0 && ended.Before(grace) {
+				held = append(held, finished{id, ended, size})
+			}
+		}
+	}
+	// Over KeepJobBytes, the oldest finished results go first. Without
+	// this a host whose calls answer in megabytes holds every answer of
+	// the last KeepJobs in memory, however long that is.
+	if r.cfg.keepJobBytes > 0 && total > r.cfg.keepJobBytes {
+		sort.Slice(held, func(a, b int) bool { return held[a].ended.Before(held[b].ended) })
+		for _, f := range held {
+			if total <= r.cfg.keepJobBytes {
+				break
+			}
+			delete(r.jobs, f.id)
+			total -= f.size
 			purged = true
 		}
 	}

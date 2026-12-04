@@ -194,7 +194,9 @@ _, err := r.Invoke(bob, "jobs.get", json.RawMessage(`{"id":"`+job.ID()+`"}`)) //
   the job caller's `Parent` chain. With no caller in the context, `JobFor`/`JobsFor`
   trust local code and apply only the view. `WithJobAccess` replaces the rule.
 - **Retention.** Finished jobs are purged after `KeepJobs` (default 1h; 0 or less
-  keeps them for the registry's lifetime). Job IDs are `job-N`, from a
+  keeps them for the registry's lifetime), and sooner when their results
+  together pass `KeepJobBytes` (default 256 MiB; 0 or less sets no bound): the
+  oldest are dropped first, never one that finished in the last minute. Job IDs are `job-N`, from a
   process-wide counter.
 - **Journal.** `OpenJobJournal(path)` must be called before any job starts. It
   appends one JSON record per job event and compacts the file to one record per job

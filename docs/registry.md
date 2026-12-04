@@ -60,7 +60,7 @@ Registration:
   schema.
 - `SchemaFor[T]()`, `ParseSchema(raw)`, `EmptyObjectSchema()`.
 - `New(opts...) *Registry`. Options: `Use`, `Limit`, `CheckEvery`, `CheckTimeout`, `WithDependencyResolver`,
-  `KeepJobs`, `WithJobAccess`, `ValidateOutput`, `JobDrainTimeout`.
+  `KeepJobs`, `KeepJobBytes`, `WithJobAccess`, `ValidateOutput`, `JobDrainTimeout`.
 - `(*Registry).Add`, `Replace`, `Apply(changes...)`, `Remove`, `AddGroup`, `RefreshChecks`, `RefreshDependency`,
   `OpenJobJournal`, `JobJournalError`, `Close`.
 

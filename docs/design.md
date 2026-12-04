@@ -145,7 +145,7 @@ type Registry struct{ /* atomic pointer to an immutable snapshot, plus the job t
 
 func New(opts ...Option) *Registry
 // Registry options: Use(middleware...), Limit(tag, n), CheckEvery(d), CheckTimeout(d),
-// KeepJobs(d), WithJobAccess(func(Caller, JobStatus) bool), ValidateOutput(on),
+// KeepJobs(d), KeepJobBytes(n), WithJobAccess(func(Caller, JobStatus) bool), ValidateOutput(on),
 // JobDrainTimeout(d).
 
 func (r *Registry) Add(caps ...Capability) error                    // duplicate name@version, bad name/schema/example, supersession cycle

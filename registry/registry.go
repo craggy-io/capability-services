@@ -170,7 +170,7 @@ func New(opts ...Option) *Registry {
 	// The loop also purges finished jobs, so it runs when either periodic
 	// checks or job expiry is enabled; an invoke-only host with
 	// CheckEvery(0) must still honour KeepJobs.
-	if cfg.checkEvery > 0 || cfg.keepJobs > 0 {
+	if cfg.checkEvery > 0 || cfg.keepJobs > 0 || cfg.keepJobBytes > 0 {
 		r.wg.Add(1)
 		go r.loop()
 	}
@@ -239,13 +239,20 @@ func (r *Registry) loop() {
 		defer t.Stop()
 		checkC = t.C
 	}
-	if r.cfg.keepJobs > 0 {
-		every := r.cfg.keepJobs / 10
+	if r.cfg.keepJobs > 0 || r.cfg.keepJobBytes > 0 {
+		every := 30 * time.Second
+		if r.cfg.keepJobs > 0 {
+			every = r.cfg.keepJobs / 10
+		}
 		if every < 10*time.Millisecond {
 			every = 10 * time.Millisecond
 		}
-		if every > 30*time.Second {
-			every = 30 * time.Second
+		// With a bound on bytes the sweep is what holds it, so it runs
+		// often enough that a burst of large results is short-lived.
+		if limit := 30 * time.Second; r.cfg.keepJobBytes > 0 {
+			every = min(every, 5*time.Second)
+		} else if every > limit {
+			every = limit
 		}
 		t := time.NewTicker(every)
 		defer t.Stop()

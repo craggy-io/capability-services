@@ -24,6 +24,8 @@ type config struct {
 	limits             map[string]int
 	checkEvery         time.Duration
 	keepJobs           time.Duration
+	keepJobBytes       int64
+	keepJobGrace       time.Duration
 	jobAccess          func(Caller, JobStatus) bool
 	validateOutput     bool
 	checkTimeout       time.Duration
@@ -38,6 +40,8 @@ func defaultConfig() config {
 		limits:         map[string]int{},
 		checkEvery:     30 * time.Second,
 		keepJobs:       time.Hour,
+		keepJobBytes:   256 << 20,
+		keepJobGrace:   time.Minute,
 		validateOutput: debugValidateOutput,
 		checkTimeout:   10 * time.Second,
 		drainTimeout:   10 * time.Second,
@@ -79,6 +83,15 @@ func CheckEvery(d time.Duration) Option {
 // (default 1h). A value of 0 or less keeps them until Close.
 func KeepJobs(d time.Duration) Option {
 	return Option{regFn: func(c *config) { c.keepJobs = d }}
+}
+
+// KeepJobBytes bounds the memory the results of finished jobs may hold
+// together (default 256 MiB). Over it, the oldest finished jobs are dropped
+// before KeepJobs is up, except those that finished within the last minute
+// (or KeepJobs, when shorter): their callers may still be reading them. A
+// value of 0 or less sets no bound.
+func KeepJobBytes(n int64) Option {
+	return Option{regFn: func(c *config) { c.keepJobBytes = n }}
 }
 
 // WithJobAccess replaces the default job-access rule (a caller sees jobs

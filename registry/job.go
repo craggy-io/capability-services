@@ -115,6 +115,9 @@ type Job struct {
 
 	cancel      context.CancelFunc
 	cancelReq   atomic.Bool
+	// answered is set once Invoke has returned the job's outcome to its
+	// caller: its result may then be dropped for room at once.
+	answered atomic.Bool
 	cancelFired bool // under mu: Cancel fired while non-terminal
 	done        chan struct{}
 

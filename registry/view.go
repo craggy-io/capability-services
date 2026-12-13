@@ -57,6 +57,40 @@ func (v *View) entry(s *snapshot, k capKey, rc resolvedCap, c Capability) Entry 
 	}
 }
 
+// HealthEntry is the readiness summary of one current, non-superseded
+// capability in a view, constructed without cloning capability schemas.
+type HealthEntry struct {
+	Ref        string
+	Name       string
+	Ready      bool
+	CheckError string
+}
+
+// Health returns the readiness summary of every current, non-superseded
+// capability in this view, sorted by name. Unlike List, an unfiltered view
+// avoids cloning every capability's JSON schemas.
+func (v *View) Health() []HealthEntry {
+	s := v.reg.snap.Load()
+	out := make([]HealthEntry, 0, len(s.current))
+	for k, rc := range s.caps {
+		if s.current[k.name] != k.version || len(s.supBy[k]) > 0 {
+			continue
+		}
+		if v.filter != nil && !v.filter(cloneCapability(rc.capab)) {
+			continue
+		}
+		ready, errMsg := v.reg.readyOf(k, hasCheck(rc.capab))
+		out = append(out, HealthEntry{
+			Ref:        rc.capab.Ref(),
+			Name:       k.name,
+			Ready:      ready,
+			CheckError: errMsg,
+		})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
 // List returns what callers should use: current, not superseded, in this
 // view, sorted by name. Not-ready entries stay in List (with Ready false)
 // so listings and health can show why; tool projections leave them out.
@@ -292,7 +326,11 @@ func (r *Registry) purgeJobs() {
 	now := time.Now()
 	cutoff := now.Add(-r.cfg.keepJobs)
 	// A job that only just finished is never dropped for room: whoever
-	// started it is about to read its result.
+	// started it is about to read its result. One that Invoke has already
+	// answered is the exception: its caller has the result and no id to
+	// ask with again. A host that passes on thousands of calls a second
+	// (a scan reading a tree's files) held a minute of their answers
+	// otherwise, however small the bound.
 	grace := now.Add(-r.jobGrace())
 	type finished struct {
 		id    string
@@ -316,7 +354,7 @@ func (r *Registry) purgeJobs() {
 		}
 		if terminal && r.cfg.keepJobBytes > 0 {
 			total += size
-			if size > 0 && ended.Before(grace) {
+			if size > 0 && (ended.Before(grace) || j.answered.Load()) {
 				held = append(held, finished{id, ended, size})
 			}
 		}

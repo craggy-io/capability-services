@@ -236,7 +236,15 @@ func (v *View) Invoke(ctx context.Context, ref string, in json.RawMessage) (json
 	if err != nil {
 		return nil, err
 	}
-	return job.Wait(ctx)
+	out, err := job.Wait(ctx)
+	// The caller has the result and was never given the job's id, so the
+	// job needn't be kept for it to read again: see purgeJobs.
+	select {
+	case <-job.done:
+		job.answered.Store(true)
+	default: // ctx ended first and the job runs on: it is found via Jobs
+	}
+	return out, err
 }
 
 func (r *Registry) runJob(ctx context.Context, job *Job, rc resolvedCap, handler Handler, input json.RawMessage) {

@@ -85,3 +85,23 @@ func TestKeepJobBytesOffKeepsEverything(t *testing.T) {
 		}
 	}
 }
+
+// A job Invoke has answered is dropped for room even inside the grace: its
+// caller has the result and no id to read it with again.
+func TestKeepJobBytesDropsWhatInvokeAnsweredAtOnce(t *testing.T) {
+	r := New(KeepJobs(0), KeepJobBytes(2500), CheckEvery(0))
+	defer r.Close()
+	if err := r.Add(bigResult(1000)); err != nil {
+		t.Fatal(err)
+	}
+	for range 5 {
+		if _, err := r.Invoke(context.Background(), "big.x", nil); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+	r.purgeJobs()
+	if kept := len(r.Jobs(JobFilter{})); kept != 2 {
+		t.Fatalf("%d answered jobs kept, want the 2 that fit in 2500 bytes", kept)
+	}
+}

@@ -22,14 +22,14 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) health(w http.ResponseWriter, r *http.Request) {
-	entries := h.v.List()
+	entries := h.v.Health()
 	ok := true
 	caps := make([]map[string]any, 0, len(entries))
 	for _, e := range entries {
 		if !e.Ready {
 			ok = false
 		}
-		c := map[string]any{"ref": e.Capability.Ref(), "ready": e.Ready}
+		c := map[string]any{"ref": e.Ref, "ready": e.Ready}
 		if e.CheckError != "" {
 			c["error"] = e.CheckError
 		}

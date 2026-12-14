@@ -27,9 +27,12 @@ type Descriptor struct {
 	Supersedes   []string        `json:"supersedes,omitempty"`
 	Requires     []string        `json:"requires,omitempty"`
 	Dependencies []DependencyRef `json:"dependencies,omitempty"`
-	Accepts      []Subject       `json:"accepts,omitempty"`
-	Emits        []Subject       `json:"emits,omitempty"`
-	Long         bool            `json:"long,omitempty"`
+	Accepts         []Subject       `json:"accepts,omitempty"`
+	Emits           []Subject       `json:"emits,omitempty"`
+	ArtifactInputs  []string        `json:"artifactInputs,omitempty"`
+	ArtifactOutputs []string        `json:"artifactOutputs,omitempty"`
+	Provenance      string          `json:"provenance,omitempty"`
+	Long            bool            `json:"long,omitempty"`
 	HeartbeatMs  int64           `json:"heartbeatMs,omitempty"`
 	HasCheck     bool            `json:"hasCheck,omitempty"`
 	Current      bool            `json:"current"`
@@ -79,7 +82,11 @@ func (e Entry) Descriptor() Descriptor {
 		Examples: examples, Effects: effects,
 		Tags: append([]string(nil), e.Tags...), Supersedes: append([]string(nil), e.Supersedes...),
 		Requires: append([]string(nil), e.Requires...), Dependencies: dependencyRefs(e.Dependencies),
-		Accepts: append([]Subject(nil), e.Accepts...), Emits: append([]Subject(nil), e.Emits...), Long: e.Long,
+		Accepts: append([]Subject(nil), e.Accepts...), Emits: append([]Subject(nil), e.Emits...),
+		ArtifactInputs:  append([]string(nil), e.ArtifactInputs...),
+		ArtifactOutputs: append([]string(nil), e.ArtifactOutputs...),
+		Provenance:      e.Provenance,
+		Long:            e.Long,
 		HeartbeatMs: e.Heartbeat.Milliseconds(), HasCheck: hasCheck(e.Capability),
 		Current: e.Current, SupersededBy: append([]string(nil), e.SupersededBy...), Group: e.Group,
 		Ready: e.Ready, CheckError: e.CheckError,

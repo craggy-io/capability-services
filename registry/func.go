@@ -158,6 +158,18 @@ func Func[In, Out any](name, title string, fn func(context.Context, In) (Out, er
 		}
 		c.Output = s
 	}
+	if inPaths := extractStructArtifactPaths(inT, "in"); len(inPaths) > 0 {
+		c.ArtifactInputs = append(c.ArtifactInputs, inPaths...)
+		if !setsIn {
+			markSchemaArtifactFormat(c.Input, inPaths)
+		}
+	}
+	if outPaths := extractStructArtifactPaths(outT, "out"); len(outPaths) > 0 {
+		c.ArtifactOutputs = append(c.ArtifactOutputs, outPaths...)
+		if !setsOut {
+			markSchemaArtifactFormat(c.Output, outPaths)
+		}
+	}
 
 	c.Handler = func(ctx context.Context, raw json.RawMessage) (any, error) {
 		var in In

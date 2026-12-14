@@ -3,8 +3,8 @@ module github.com/craggy-io/capability-services
 go 1.27.0
 
 require (
-	github.com/craggy-io/foundation-kit v0.0.0-20261107163733-c46d9e6ce3cc
-	github.com/craggy-io/script-services v0.1.1-0.20261107163800-c8e76388861d
+	github.com/craggy-io/foundation-kit v0.0.0-20261116105501-654f585a41ed
+	github.com/craggy-io/script-services v0.1.1-0.20261214104046-70a605e4b8ec
 	github.com/google/jsonschema-go v0.4.3
 	github.com/modelcontextprotocol/go-sdk v1.8.0
 	go.starlark.net v0.0.0-20261021141710-4f4267fb140d

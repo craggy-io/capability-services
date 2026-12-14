@@ -501,6 +501,7 @@ var capabilityKwargs = map[string]bool{
 	"name": true, "version": true, "title": true, "description": true,
 	"input": true, "output": true, "effects": true, "tags": true,
 	"supersedes": true, "requires": true, "accepts": true, "emits": true, "dependencies": true, "long": true,
+	"artifact_inputs": true, "artifact_outputs": true, "provenance": true,
 	"heartbeat": true, "run": true, "check": true,
 }
 
@@ -624,6 +625,15 @@ func buildCapability(args sl.Tuple, kwargs []sl.Tuple, lim script.Limits, print 
 		return c, err
 	}
 	if c.Emits, err = getSubjects(kw, "emits"); err != nil {
+		return c, err
+	}
+	if c.ArtifactInputs, err = getStrings("artifact_inputs"); err != nil {
+		return c, err
+	}
+	if c.ArtifactOutputs, err = getStrings("artifact_outputs"); err != nil {
+		return c, err
+	}
+	if c.Provenance, err = getString("provenance"); err != nil {
 		return c, err
 	}
 	if v, ok := kw["long"]; ok {

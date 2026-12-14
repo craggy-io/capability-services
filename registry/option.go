@@ -214,6 +214,22 @@ func WithOutput(s *jsonschema.Schema) Option {
 	return Option{setsOut: true, capFn: func(c *Capability) { c.Output = s }}
 }
 
+// WithArtifactInputs declares input field paths carrying artifact IDs (e.g.
+// "apk", "files[]", "target.artifact").
+func WithArtifactInputs(paths ...string) Option {
+	return Option{capFn: func(c *Capability) { c.ArtifactInputs = append(c.ArtifactInputs, paths...) }}
+}
+
+// WithArtifactOutputs declares output field paths carrying artifact IDs.
+func WithArtifactOutputs(paths ...string) Option {
+	return Option{capFn: func(c *Capability) { c.ArtifactOutputs = append(c.ArtifactOutputs, paths...) }}
+}
+
+// WithProvenance sets the capability's provenance mode ("" or ProvenanceDerived).
+func WithProvenance(mode string) Option {
+	return Option{capFn: func(c *Capability) { c.Provenance = mode }}
+}
+
 func applyCapOpts(c *Capability, opts []Option) {
 	for _, o := range opts {
 		if o.capFn != nil {

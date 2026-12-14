@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -408,6 +409,31 @@ func (sv *server) handlerFor(d tools.Def) mcpsdk.ToolHandler {
 	}
 }
 
+type callMetaKey struct{}
+
+// WithCallMeta attaches a shallow copy of an MCP request's _meta map to ctx.
+// Serve populates it automatically from CallToolParams.Meta; tests may call it
+// directly to invoke handlers without an MCP transport.
+func WithCallMeta(ctx context.Context, meta map[string]any) context.Context {
+	if len(meta) == 0 {
+		return ctx
+	}
+	return context.WithValue(ctx, callMetaKey{}, maps.Clone(meta))
+}
+
+// CallMeta returns a copy of the MCP _meta map carried by the active tool call,
+// or nil if the request carried no _meta fields.
+func CallMeta(ctx context.Context) map[string]any {
+	if ctx == nil {
+		return nil
+	}
+	m, _ := ctx.Value(callMetaKey{}).(map[string]any)
+	if len(m) == 0 {
+		return nil
+	}
+	return maps.Clone(m)
+}
+
 func (sv *server) call(ctx context.Context, req *mcpsdk.CallToolRequest) tools.Result {
 	caller := sv.sessionCaller(req.Session)
 	if sv.cfg.forRequest {
@@ -418,6 +444,9 @@ func (sv *server) call(ctx context.Context, req *mcpsdk.CallToolRequest) tools.R
 		caller = actingCaller(caller, request)
 	}
 	ctx = registry.WithCaller(ctx, caller)
+	if len(req.Params.Meta) > 0 {
+		ctx = WithCallMeta(ctx, req.Params.Meta)
+	}
 	args := req.Params.Arguments
 	if len(args) == 0 {
 		args = json.RawMessage("{}")

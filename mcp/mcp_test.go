@@ -475,3 +475,31 @@ func TestActForRequestCallerDeniesWithoutACaller(t *testing.T) {
 		t.Fatalf("isError=%v ran=%v text=%q", res.IsError, ran, text)
 	}
 }
+
+func TestMCPCallMetaPropagatesToHandler(t *testing.T) {
+	h := setup(t)
+	type metaOut struct {
+		Store string `json:"store"`
+	}
+	if err := h.r.Add(registry.Func("meta.inspect", "Inspect call _meta",
+		func(ctx context.Context, _ struct{}) (metaOut, error) {
+			meta := regmcp.CallMeta(ctx)
+			store, _ := meta["craggy.io/artifact-store"].(string)
+			return metaOut{Store: store}, nil
+		})); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-h.changed:
+	case <-time.After(3 * time.Second):
+		t.Fatal("no tools/list_changed after runtime Add")
+	}
+	text, isErr := callText(t, h, &mcpsdk.CallToolParams{
+		Name:      "meta_inspect",
+		Arguments: map[string]any{},
+		Meta:      mcpsdk.Meta{"craggy.io/artifact-store": "/tmp/scratch"},
+	})
+	if isErr || !strings.Contains(text, `"/tmp/scratch"`) {
+		t.Fatalf("meta_inspect = %q (err=%v), want /tmp/scratch", text, isErr)
+	}
+}

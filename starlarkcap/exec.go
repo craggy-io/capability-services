@@ -52,6 +52,13 @@ type Program struct {
 	// fails. The host chooses what modules see (modules.Options.Predeclared);
 	// capability globals are the script's alone unless the host adds them.
 	Modules *modules.Loader
+	// NoJobs leaves out the jobs.start built-in: every capability call the
+	// script makes then blocks until it settles, a failed call always stops
+	// the script, and no job outlives the Exec. A capability namespace named
+	// jobs, if the view has one, stays. A host that needs a script to be a
+	// deterministic function of its input sets this: a job value exposes
+	// its id, its timestamps and a failed call's error.
+	NoJobs bool
 }
 
 // CallEvent reports one capability call a script made. Each call reports
@@ -159,7 +166,9 @@ func Exec(ctx context.Context, p Program, lim Limits, hooks Hooks) (Result, erro
 	runCtx, stop := withTimeLimit(ctx, lim.Timeout)
 	defer stop()
 	obs := &observer{hooks: hooks}
-	predeclared := newGlobals(runCtx, obs).dict()
+	g := newGlobals(runCtx, obs)
+	g.noJobs = p.NoJobs
+	predeclared := g.dict()
 	// `input` is Exec's own global (bound by script.Exec below): a
 	// capability namespace of that name would collide with the binding
 	// and fail every Exec. It stays reachable via call("input.…").

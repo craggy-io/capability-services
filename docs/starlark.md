@@ -139,6 +139,11 @@ module loaded through `p.Modules`, transitively.
   ends, those still running are cancelled. A script that finishes cleanly leaves
   jobs it started with `jobs.start` running. When `Exec` itself runs inside a
   registry job, cancelling that job cancels the script's jobs too.
+- `Program.NoJobs` leaves out the `jobs.start` built-in. Every call the script
+  makes then blocks until it settles, a failed call always stops the script,
+  and no job outlives the `Exec`. Set it when a script has to be a
+  deterministic function of its input: a job value exposes its id, its
+  timestamps and a failed call's error.
 - `lim` bounds steps and wall-clock time as given: the zero value is unbounded.
   Pass `starlarkcap.DefaultLimits` (5,000,000 steps, 10 minutes) or your own.
   `lim.Timeout` also bounds every capability call, `jobs.start` and job `.wait()`

@@ -72,6 +72,8 @@ type globals struct {
 	all   map[string]registry.Entry // snapshot of v.All(), by name@version
 	names map[string]bool           // names in all
 	obs   *observer                 // Exec's call hooks and job tracking; nil for plain Globals
+	// noJobs is Program.NoJobs: dict leaves out the jobs.start built-in.
+	noJobs bool
 }
 
 func newGlobals(ctx context.Context, obs *observer) *globals {
@@ -145,12 +147,14 @@ func (g *globals) dict() sl.StringDict {
 			root[k] = g.buildNode(k, node)
 		}
 	}
-	jobsNS, isNS := root["jobs"].(*namespace)
-	if !isNS {
-		jobsNS = &namespace{name: "jobs", attrs: map[string]sl.Value{}}
-		root["jobs"] = jobsNS
+	if !g.noJobs {
+		jobsNS, isNS := root["jobs"].(*namespace)
+		if !isNS {
+			jobsNS = &namespace{name: "jobs", attrs: map[string]sl.Value{}}
+			root["jobs"] = jobsNS
+		}
+		jobsNS.attrs["start"] = sl.NewBuiltin("jobs.start", g.jobsStart)
 	}
-	jobsNS.attrs["start"] = sl.NewBuiltin("jobs.start", g.jobsStart)
 	root["call"] = sl.NewBuiltin("call", g.callBuiltin)
 	return root
 }

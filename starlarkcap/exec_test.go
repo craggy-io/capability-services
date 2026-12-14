@@ -469,3 +469,27 @@ func TestCallResolvesAgainstSnapshot(t *testing.T) {
 		t.Fatalf("call of a snapshot capability: %v", err)
 	}
 }
+
+// NoJobs leaves the script without jobs.start: calls still work, and the
+// name jobs is undefined unless the view has a capability under it.
+func TestExecNoJobsOmitsJobsStart(t *testing.T) {
+	r := baseRegistry(t)
+	ctx := registry.WithView(context.Background(), r.View(registry.Not(registry.Tagged("admin"))))
+	lim := starlarkcap.Limits{MaxSteps: 100_000, Timeout: 5 * time.Second}
+	with := `def run(input):
+    return jobs.start("storage.artifact.get", id = "a").wait()["result"]["got"]
+`
+	if _, err := starlarkcap.Exec(ctx, starlarkcap.Program{Source: []byte(with)}, lim, starlarkcap.Hooks{}); err != nil {
+		t.Fatalf("jobs.start is there by default: %v", err)
+	}
+	_, err := starlarkcap.Exec(ctx, starlarkcap.Program{Source: []byte(with), NoJobs: true}, lim, starlarkcap.Hooks{})
+	if err == nil || !(strings.Contains(err.Error(), "jobs") || strings.Contains(err.Error(), ".start")) {
+		t.Fatalf("NoJobs: want jobs.start to be missing, got %v", err)
+	}
+	plain := `def run(input):
+    return storage.artifact.get(id = "a")["got"]
+`
+	if _, err := starlarkcap.Exec(ctx, starlarkcap.Program{Source: []byte(plain), NoJobs: true}, lim, starlarkcap.Hooks{}); err != nil {
+		t.Fatalf("NoJobs keeps capability calls: %v", err)
+	}
+}

@@ -318,7 +318,7 @@ capability(name = "apk.who", run = _who)
 	}
 	ctx := registry.WithCaller(context.Background(), registry.Caller{ID: "user:me", Kind: "user"})
 	out, err := r.Invoke(ctx, "apk.who", nil)
-	if err != nil || string(out) != `{"attrs":["call","caller","job_id","progress","start"],"caller":"user:me"}` {
+	if err != nil || string(out) != `{"attrs":["call","caller","job_id","log","progress","setting","start"],"caller":"user:me"}` {
 		t.Fatalf("who = %s %v", out, err)
 	}
 	if strings.Join(prints, "|") != "loading@apk.star|running True@apk.star" {

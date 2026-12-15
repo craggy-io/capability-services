@@ -105,8 +105,28 @@ type File struct {
 // Prefix is the file's prefix, its contribution id.
 func (f *File) Prefix() string { return f.info.Prefix }
 
-// LoadOptions configure Load and Watch. Limits, Print, Types and
-// TypesDigest shape compiling; MaySupersede is the install-time policy.
+// LogEntry is one structured log event emitted by a Starlark capability via
+// ctx.log(level, msg, **attrs) or ctx.log(msg, level="info", **attrs).
+type LogEntry struct {
+	Bundle     string
+	Capability string
+	Pos        Position
+	Level      string // normalized: "debug", "info", "warn", "error"
+	Message    string
+	Attrs      map[string]any
+}
+
+// LogFunc receives structured log events emitted by Starlark capabilities via
+// ctx.log(...).
+type LogFunc func(ctx context.Context, entry LogEntry)
+
+// SettingFunc resolves a non-secret host setting for a Starlark capability
+// calling ctx.setting(key, default=None). Returning a non-nil error fails the
+// Starlark call (for example when a script attempts to read a secret setting).
+type SettingFunc func(ctx context.Context, bundleID, key string) (val any, found bool, err error)
+
+// LoadOptions configure Load and Watch. Limits, Print, Log, Setting, Types and
+// TypesDigest shape compiling and execution; MaySupersede is the install-time policy.
 type LoadOptions struct {
 	// Limits bound the file's top level and each invocation of a
 	// capability (or readiness check) it defines, on a fresh thread per
@@ -115,6 +135,13 @@ type LoadOptions struct {
 	// Print receives print() output and superseded warnings, from the
 	// file's top level and from its capabilities. nil discards it.
 	Print func(pos script.Position, msg string)
+	// Log receives structured diagnostic events emitted by capabilities
+	// calling ctx.log(...). nil discards them.
+	Log LogFunc
+	// Setting resolves non-secret host settings for capabilities calling
+	// ctx.setting(key, default=None). nil causes ctx.setting to return its
+	// default (or None).
+	Setting SettingFunc
 	// Types makes Go-syntax type declarations available to every file:
 	// schema.type("Name") and input = "Name" / output = "Name" (see
 	// schema.WithTypes). Without it, a contribution may declare its own
@@ -222,11 +249,16 @@ func compileFile(ctx context.Context, u *starcompile.Unit, opts LoadOptions, lim
 		// goroutine.
 		done atomic.Bool
 	)
+	rt := runtimeHooks{
+		bundle:  c.Bundle.ID,
+		log:     opts.Log,
+		setting: opts.Setting,
+	}
 	collect := func(thread *sl.Thread, b *sl.Builtin, args sl.Tuple, kwargs []sl.Tuple) (sl.Value, error) {
 		if done.Load() {
 			return nil, fmt.Errorf("capability() is only valid while a file loads")
 		}
-		cp, err := buildCapability(args, kwargs, lim, print, schemaOpts)
+		cp, err := buildCapability(args, kwargs, lim, print, rt, schemaOpts)
 		if err != nil {
 			return nil, err
 		}
@@ -505,7 +537,13 @@ var capabilityKwargs = map[string]bool{
 	"heartbeat": true, "run": true, "check": true,
 }
 
-func buildCapability(args sl.Tuple, kwargs []sl.Tuple, lim script.Limits, print func(*sl.Thread, string), schemaOpts []schema.Option) (registry.Capability, error) {
+type runtimeHooks struct {
+	bundle  string
+	log     LogFunc
+	setting SettingFunc
+}
+
+func buildCapability(args sl.Tuple, kwargs []sl.Tuple, lim script.Limits, print func(*sl.Thread, string), rt runtimeHooks, schemaOpts []schema.Option) (registry.Capability, error) {
 	kw := map[string]sl.Value{}
 	for _, kv := range kwargs {
 		key := string(kv[0].(sl.String))
@@ -663,9 +701,9 @@ func buildCapability(args sl.Tuple, kwargs []sl.Tuple, lim script.Limits, print 
 		if !ok {
 			return c, fmt.Errorf("capability %s: check must be a function", name)
 		}
-		c.Check = makeCheck(checkFn, lim, print)
+		c.Check = makeCheck(checkFn, lim, print, rt)
 	}
-	c.Handler = makeHandler(name, runFn, lim, print)
+	c.Handler = makeHandler(name, runFn, lim, print, rt)
 	return c, nil
 }
 
@@ -739,7 +777,7 @@ func getSubjects(kw map[string]sl.Value, key string) ([]registry.Subject, error)
 	return out, nil
 }
 
-func makeHandler(name string, fn *sl.Function, lim script.Limits, print func(*sl.Thread, string)) registry.Handler {
+func makeHandler(name string, fn *sl.Function, lim script.Limits, print func(*sl.Thread, string), rt runtimeHooks) registry.Handler {
 	return func(ctx context.Context, in json.RawMessage) (any, error) {
 		input, err := values.FromJSON(in)
 		if err != nil {
@@ -747,7 +785,7 @@ func makeHandler(name string, fn *sl.Function, lim script.Limits, print func(*sl
 		}
 		tctx, stop := withTimeLimit(ctx, lim.Timeout)
 		defer stop()
-		rc := &runCtx{ctx: tctx, name: name}
+		rc := &runCtx{ctx: tctx, name: name, rt: rt}
 		out, _, err := script.Call(ctx, lim, name, fn, sl.Tuple{rc, input}, print)
 		if err != nil {
 			return nil, handlerError(ctx, tctx, name, err)
@@ -760,11 +798,11 @@ func makeHandler(name string, fn *sl.Function, lim script.Limits, print func(*sl
 	}
 }
 
-func makeCheck(fn *sl.Function, lim script.Limits, print func(*sl.Thread, string)) func(context.Context) error {
+func makeCheck(fn *sl.Function, lim script.Limits, print func(*sl.Thread, string), rt runtimeHooks) func(context.Context) error {
 	return func(ctx context.Context) error {
 		tctx, stop := withTimeLimit(ctx, lim.Timeout)
 		defer stop()
-		rc := &runCtx{ctx: tctx, name: "check"}
+		rc := &runCtx{ctx: tctx, name: "check", rt: rt}
 		out, _, err := script.Call(ctx, lim, "check", fn, sl.Tuple{rc}, print)
 		if err != nil {
 			if timedOut(ctx, tctx) {
@@ -858,6 +896,7 @@ func timedOut(ctx, tctx context.Context) bool {
 type runCtx struct {
 	ctx  context.Context
 	name string
+	rt   runtimeHooks
 }
 
 func (rc *runCtx) String() string        { return "<ctx " + rc.name + ">" }
@@ -880,8 +919,12 @@ func (rc *runCtx) Attr(name string) (sl.Value, error) {
 		_ = d.SetKey(sl.String("kind"), sl.String(c.Kind))
 		_ = d.SetKey(sl.String("session"), sl.String(c.Session))
 		return d, nil
+	case "log":
+		return sl.NewBuiltin("ctx.log", rc.log).BindReceiver(rc), nil
 	case "progress":
 		return sl.NewBuiltin("ctx.progress", rc.progress).BindReceiver(rc), nil
+	case "setting":
+		return sl.NewBuiltin("ctx.setting", rc.setting).BindReceiver(rc), nil
 	case "call":
 		return sl.NewBuiltin("ctx.call", rc.call).BindReceiver(rc), nil
 	case "start":
@@ -890,10 +933,136 @@ func (rc *runCtx) Attr(name string) (sl.Value, error) {
 	return nil, nil
 }
 func (rc *runCtx) AttrNames() []string {
-	return []string{"call", "caller", "job_id", "progress", "start"}
+	return []string{"call", "caller", "job_id", "log", "progress", "setting", "start"}
 }
 
 var _ sl.HasAttrs = (*runCtx)(nil)
+
+func normalizeLogLevel(raw string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "", "info":
+		return "info", nil
+	case "debug":
+		return "debug", nil
+	case "warn", "warning":
+		return "warn", nil
+	case "error":
+		return "error", nil
+	default:
+		return "", fmt.Errorf("ctx.log: invalid level %q (want debug, info, warn, or error)", raw)
+	}
+}
+
+// log emits a structured diagnostic event to LoadOptions.Log.
+// Accepted forms:
+//
+//	ctx.log("info", "scanning apk", files=42)
+//	ctx.log("scanning apk", level="warn", files=42)
+//	ctx.log(level="debug", message="scanning apk", files=42)
+func (rc *runCtx) log(thread *sl.Thread, _ *sl.Builtin, args sl.Tuple, kwargs []sl.Tuple) (sl.Value, error) {
+	var level, msg string
+	attrs := make(map[string]any, len(kwargs))
+	switch len(args) {
+	case 0:
+		// Read message/msg and optional level from kwargs below.
+	case 1:
+		s, ok := args[0].(sl.String)
+		if !ok {
+			return nil, fmt.Errorf("ctx.log: message must be a string, got %s", args[0].Type())
+		}
+		msg = string(s)
+	case 2:
+		ls, ok := args[0].(sl.String)
+		if !ok {
+			return nil, fmt.Errorf("ctx.log: level must be a string, got %s", args[0].Type())
+		}
+		ms, ok := args[1].(sl.String)
+		if !ok {
+			return nil, fmt.Errorf("ctx.log: message must be a string, got %s", args[1].Type())
+		}
+		level = string(ls)
+		msg = string(ms)
+	default:
+		return nil, fmt.Errorf("ctx.log: expected at most 2 positional arguments ([level,] message), got %d", len(args))
+	}
+
+	for _, kv := range kwargs {
+		k := string(kv[0].(sl.String))
+		v := kv[1]
+		if k == "level" && len(args) < 2 {
+			ls, ok := v.(sl.String)
+			if !ok {
+				return nil, fmt.Errorf("ctx.log: level must be a string, got %s", v.Type())
+			}
+			level = string(ls)
+			continue
+		}
+		if (k == "message" || k == "msg") && len(args) == 0 && msg == "" {
+			ms, ok := v.(sl.String)
+			if !ok {
+				return nil, fmt.Errorf("ctx.log: %s must be a string, got %s", k, v.Type())
+			}
+			msg = string(ms)
+			continue
+		}
+		gv, err := values.ToGo(v)
+		if err != nil {
+			return nil, fmt.Errorf("ctx.log: attr %q: %w", k, err)
+		}
+		attrs[k] = gv
+	}
+	if strings.TrimSpace(msg) == "" {
+		return nil, fmt.Errorf("ctx.log: message is required")
+	}
+	normLevel, err := normalizeLogLevel(level)
+	if err != nil {
+		return nil, err
+	}
+	if rc.rt.log != nil {
+		var attrOut map[string]any
+		if len(attrs) > 0 {
+			attrOut = attrs
+		}
+		rc.rt.log(rc.ctx, LogEntry{
+			Bundle:     rc.rt.bundle,
+			Capability: rc.name,
+			Pos:        script.PositionOf(thread.CallFrame(1).Pos),
+			Level:      normLevel,
+			Message:    msg,
+			Attrs:      attrOut,
+		})
+	}
+	return sl.None, nil
+}
+
+// setting resolves a non-secret host setting via LoadOptions.Setting.
+// Signature: ctx.setting(key, default=None).
+func (rc *runCtx) setting(_ *sl.Thread, _ *sl.Builtin, args sl.Tuple, kwargs []sl.Tuple) (sl.Value, error) {
+	var key string
+	var defVal sl.Value = sl.None
+	if err := sl.UnpackArgs("ctx.setting", args, kwargs, "key", &key, "default?", &defVal); err != nil {
+		return nil, err
+	}
+	key = strings.TrimSpace(key)
+	if key == "" {
+		return nil, fmt.Errorf("ctx.setting: key is required")
+	}
+	if rc.rt.setting == nil {
+		return defVal, nil
+	}
+	val, found, err := rc.rt.setting(rc.ctx, rc.rt.bundle, key)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return defVal, nil
+	}
+	sv, err := values.FromGo(val)
+	if err != nil {
+		return nil, fmt.Errorf("ctx.setting(%q): %w", key, err)
+	}
+	return sv, nil
+}
 
 func (rc *runCtx) progress(thread *sl.Thread, b *sl.Builtin, args sl.Tuple, kwargs []sl.Tuple) (sl.Value, error) {
 	var stage, message, unit string

@@ -338,15 +338,13 @@ func normalize(c Capability) (capKey, resolvedCap, error) {
 	c.Accepts = accepts
 	c.Emits = emits
 	// The snapshot is immutable, so it must own its schemas: a caller
-	// mutating the schema it registered must not rewrite validation.
-	c.Input = cloneSchema(c.Input)
-	c.Output = cloneSchema(c.Output)
-	inRes, err := resolveSchema(c.Input)
-	if err != nil {
+	// mutating the schema it registered must not rewrite validation. The
+	// owned copies are shared with other registrations of equal schemas.
+	var inRes, outRes *jsonschema.Resolved
+	if c.Input, inRes, err = internSchema(c.Input); err != nil {
 		return capKey{}, resolvedCap{}, Errorf(Invalid, "%s: input schema: %v", c.Name, err)
 	}
-	outRes, err := resolveSchema(c.Output)
-	if err != nil {
+	if c.Output, outRes, err = internSchema(c.Output); err != nil {
 		return capKey{}, resolvedCap{}, Errorf(Invalid, "%s: output schema: %v", c.Name, err)
 	}
 	if len(c.Examples) > 0 && c.Input == nil {

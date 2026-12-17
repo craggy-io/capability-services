@@ -184,6 +184,11 @@ func (v *View) Start(ctx context.Context, ref string, in json.RawMessage) (*Job,
 	jctx = context.WithValue(jctx, jobKey, &jobCtx{id: job.id, progress: job.reportProgress, life: jctx})
 	// The handler's view is the effective (clamped) view.
 	jctx = WithView(jctx, ev)
+	for _, hook := range v.reg.cfg.startHooks {
+		if hctx := hook(jctx, rc.capab); hctx != nil {
+			jctx = hctx
+		}
+	}
 
 	handler, err := buildChain(v.reg.cfg.middleware, rc.capab, rc.capab.Handler)
 	if err != nil {

@@ -33,6 +33,7 @@ type config struct {
 	drainTimeout       time.Duration
 	shared             SharedJobs
 	dispatcher         Dispatcher
+	startHooks         []StartHook
 }
 
 func defaultConfig() config {
@@ -54,6 +55,30 @@ func defaultConfig() config {
 // Go probe, including those loaded from script capability definitions.
 func WithDependencyResolver(resolve func(context.Context, Dependency) error) Option {
 	return Option{regFn: func(c *config) { c.dependencyResolver = resolve }}
+}
+
+// StartHook runs synchronously inside Start, in the caller's goroutine,
+// after the job's context is built and before the job is queued to run. It
+// returns the context the job's handler chain receives. Use it for state
+// that must be fixed in call order rather than in goroutine-scheduling
+// order: for example a tracing middleware allocating each child's position
+// among its siblings, which would otherwise depend on which job's goroutine
+// reaches the middleware first. ctx carries the caller's values (Start
+// derives the job context from the caller's). A hook must not block and
+// must not call Start or Invoke.
+type StartHook func(ctx context.Context, c Capability) context.Context
+
+// OnStart appends hooks run, in order, for every job Start creates (and so
+// for every Invoke). Calls dispatched to a remote runner (DispatchLong) do
+// not run them.
+func OnStart(hooks ...StartHook) Option {
+	return Option{regFn: func(c *config) {
+		for _, h := range hooks {
+			if h != nil {
+				c.startHooks = append(c.startHooks, h)
+			}
+		}
+	}}
 }
 
 // Use appends middleware. The first middleware added is outermost.

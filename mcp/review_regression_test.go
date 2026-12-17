@@ -6,7 +6,6 @@ package mcp_test
 import (
 	"context"
 	"encoding/json"
-	"strings"
 	"testing"
 	"time"
 
@@ -68,9 +67,8 @@ func TestReviewServeNonObjectInputNoPanic(t *testing.T) {
 	}
 }
 
-// A string-output capability advertises an outputSchema, so its result
-// must carry structuredContent (strict clients reject it otherwise).
-func TestReviewMCPStructuredStringOutput(t *testing.T) {
+// Strict MCP clients reject the entire list if even one schema is a scalar.
+func TestMCPStringOutputIsTextOnly(t *testing.T) {
 	r := registry.New()
 	t.Cleanup(r.Close)
 	c := registry.Func("str.out", "str",
@@ -93,6 +91,13 @@ func TestReviewMCPStructuredStringOutput(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer cs.Close()
+	list, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Tools) != 1 || list.Tools[0].Name != "str_out" || list.Tools[0].OutputSchema != nil {
+		t.Fatalf("want str_out without an output schema, got %+v", list.Tools)
+	}
 	res, err := cs.CallTool(context.Background(), &mcpsdk.CallToolParams{
 		Name: "str_out", Arguments: map[string]any{"text": "x"},
 	})
@@ -102,16 +107,7 @@ func TestReviewMCPStructuredStringOutput(t *testing.T) {
 	if res.IsError {
 		t.Fatalf("call errored: %+v", res.Content)
 	}
-	if res.StructuredContent == nil || !strings.Contains(string(asJSON(t, res.StructuredContent)), "hello x") {
-		t.Fatalf("structuredContent = %v, want the string output", res.StructuredContent)
+	if res.StructuredContent != nil || len(res.Content) == 0 || res.Content[0].(*mcpsdk.TextContent).Text != `"hello x"` {
+		t.Fatalf("want the JSON string as text only, got %+v", res)
 	}
-}
-
-func asJSON(t *testing.T, v any) []byte {
-	t.Helper()
-	b, err := json.Marshal(v)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return b
 }

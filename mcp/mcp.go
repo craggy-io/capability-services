@@ -197,10 +197,16 @@ func (sv *server) toolFor(d tools.Def) *mcpsdk.Tool {
 	// directly (as structured content, see resultOf). A Long capability
 	// returns a job handle instead, so it advertises no schema: a client
 	// that validates results against it would reject every call.
-	if e.Output != nil && !e.Long {
+	if advertisesOutput(e) {
 		t.OutputSchema = e.Output
 	}
 	return t
+}
+
+// MCP requires an object at the root of both outputSchema and
+// structuredContent. A single scalar schema can break the whole tools list.
+func advertisesOutput(e registry.Entry) bool {
+	return !e.Long && e.Output != nil && e.Output.Type == "object"
 }
 
 // sessionCaller builds (once) and returns the Caller for a session, and
@@ -402,6 +408,9 @@ func (sv *server) handlerFor(d tools.Def) mcpsdk.ToolHandler {
 	return func(ctx context.Context, req *mcpsdk.CallToolRequest) (*mcpsdk.CallToolResult, error) {
 		start := time.Now()
 		r := sv.call(ctx, req)
+		if !advertisesOutput(d.Entry) || len(r.Structured) > 0 && r.Structured[0] != '{' {
+			r.Structured = nil
+		}
 		if r.Job == "" {
 			r = r.Elapsed(time.Since(start))
 		}

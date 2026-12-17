@@ -91,8 +91,8 @@ func ActForRequestCaller() Option
   `stop` ends the sync and removes the tools it added.
 - Annotations: `readOnlyHint`, `idempotentHint`, `destructiveHint` and
   `openWorldHint` from `Effects`; `title` from the capability title. A
-  non-`Long` capability with an `Output` schema advertises it as `outputSchema`
-  and returns `structuredContent` beside the text.
+  non-`Long` capability with an object `Output` schema advertises it as `outputSchema`
+  and returns `structuredContent` beside the text. Other outputs are text only.
 - Results: the first text block is `tools.Result.Text`; notes, if any, are a
   second text block; `isError` is set on failure. A call that ran to completion is
   timed and gets the slow-call note.

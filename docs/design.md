@@ -669,7 +669,7 @@ func Serve(s *mcpsdk.Server, v *registry.View, opts ...Option) (stop func())
   adds, per call, the HTTP request's authenticated caller as the `Parent`, and
   denies a call that has none: one MCP endpoint then serves every signed-in user
   as themselves.
-- **Structured output.** A tool whose capability declares an `Output` schema
+- **Structured output.** A tool whose capability declares an object `Output` schema
   advertises it as the tool's `outputSchema`, and a successful call returns the
   output as `structuredContent` beside the text (the MCP spec requires both, and
   strict clients reject a result without it). A `Long` capability returns a job

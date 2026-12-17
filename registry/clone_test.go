@@ -45,6 +45,37 @@ func TestCloneSchemaKeepsCycles(t *testing.T) {
 	}
 }
 
+// A shared child reached from different fields must be cloned exactly once.
+// Keep non-nil empty collections and the concrete type of extension values.
+func TestCloneSchemaKeepsSharedChildrenAndEmptyValues(t *testing.T) {
+	type extension struct {
+		Tags  []string
+		Child *jsonschema.Schema
+	}
+	child := &jsonschema.Schema{Type: "string", Required: []string{}}
+	src := &jsonschema.Schema{
+		Properties: map[string]*jsonschema.Schema{"a": child, "b": child},
+		Extra: map[string]any{
+			"example": extension{Tags: []string{"original"}, Child: child},
+			"empty":   map[string]any{},
+		},
+	}
+	cp := cloneSchema(src)
+	got := cp.Extra["example"].(extension)
+	if got.Child == child || got.Child != cp.Properties["a"] || got.Child != cp.Properties["b"] {
+		t.Fatal("shared child was aliased to the source or duplicated in the clone")
+	}
+	if got.Child.Required == nil || cp.Extra["empty"].(map[string]any) == nil || cp.Enum != nil {
+		t.Fatal("nil and non-nil empty collections must stay distinct")
+	}
+	got.Tags[0] = "changed"
+	got.Child.Type = "number"
+	cp.Extra["empty"].(map[string]any)["x"] = true
+	if src.Extra["example"].(extension).Tags[0] != "original" || child.Type != "string" || len(src.Extra["empty"].(map[string]any)) != 0 {
+		t.Fatal("mutating the clone changed its source")
+	}
+}
+
 func BenchmarkCloneSchema(b *testing.B) {
 	s := &jsonschema.Schema{Type: "object", Required: []string{"a", "b"}, Properties: map[string]*jsonschema.Schema{
 		"a": {Type: "string", Description: "a field"}, "b": {Type: "array", Items: &jsonschema.Schema{Type: "integer"}}}}

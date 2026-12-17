@@ -1,5 +1,5 @@
-github.com/craggy-io/foundation-kit v0.0.0-20261116105501-654f585a41ed h1:Bg7GD9F7nIRBV/oxmC71ce4cjJ3pMi1xHMjpA+LjKxg=
-github.com/craggy-io/foundation-kit v0.0.0-20261116105501-654f585a41ed/go.mod h1:grT6r7EVfoxyZ6/GiQuocUvqLOCAsMSh5oOwdzwuHdg=
+github.com/craggy-io/foundation-kit v0.0.0-20261217172740-52690bbf4c5b h1:3jxqFaIqYdQ0QdhMcpQlF5uRJfKiC6RPNCwSoFpzTXo=
+github.com/craggy-io/foundation-kit v0.0.0-20261217172740-52690bbf4c5b/go.mod h1:grT6r7EVfoxyZ6/GiQuocUvqLOCAsMSh5oOwdzwuHdg=
 github.com/craggy-io/script-services v0.1.1-0.20261214104046-70a605e4b8ec h1:RvGlO/7E21nLzoNeQvYcJ+6pldD8YksAl+ntG0xSXc0=
 github.com/craggy-io/script-services v0.1.1-0.20261214104046-70a605e4b8ec/go.mod h1:XnpOJSKSyqO9uoW/UEsVHr3NDSANkY7xY4i+ctm1pHw=
 github.com/dlclark/regexp2 v1.11.0 h1:G/nrcoOa7ZXlpoa/91N3X7mM3r8eIlMBBJZvsz/mxKI=

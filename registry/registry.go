@@ -447,16 +447,15 @@ func deepCopy(v reflect.Value, seen map[uintptr]reflect.Value) reflect.Value {
 		}
 		c := reflect.New(v.Elem().Type())
 		seen[v.Pointer()] = c
-		c.Elem().Set(deepCopy(v.Elem(), seen))
+		if v.Elem().Kind() == reflect.Struct {
+			copyStruct(c.Elem(), v.Elem(), seen)
+		} else {
+			c.Elem().Set(deepCopy(v.Elem(), seen))
+		}
 		return c
 	case reflect.Struct:
 		c := reflect.New(v.Type()).Elem()
-		c.Set(v)
-		for i := range v.NumField() {
-			if c.Field(i).CanSet() {
-				c.Field(i).Set(deepCopy(v.Field(i), seen))
-			}
-		}
+		copyStruct(c, v, seen)
 		return c
 	case reflect.Slice:
 		if v.IsNil() {
@@ -485,6 +484,19 @@ func deepCopy(v reflect.Value, seen map[uintptr]reflect.Value) reflect.Value {
 		return c
 	}
 	return v
+}
+
+// Fill the destination directly. Most fields of a schema are unset, and
+// their zero values cannot contain references that need detaching. Non-nil
+// empty maps and slices are not zero values and still get their own copies.
+func copyStruct(dst, src reflect.Value, seen map[uintptr]reflect.Value) {
+	dst.Set(src)
+	for i := range dst.NumField() {
+		f := dst.Field(i)
+		if f.CanSet() && !f.IsZero() {
+			f.Set(deepCopy(f, seen))
+		}
+	}
 }
 
 // cloneCapability returns a copy of c sharing nothing mutable with it:

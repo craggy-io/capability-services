@@ -163,6 +163,37 @@ func (v *View) Get(ref string) (Entry, bool) {
 	return v.entry(s, k, rc, cloneCapability(rc.capab)), true
 }
 
+// CapabilityMetadata is a schema-free lookup result. Requires belongs to
+// the caller. Like Entry, it describes the lookup and grants no authority.
+type CapabilityMetadata struct {
+	Identity
+	Effects  Effects
+	Requires []string
+	Ready    bool
+}
+
+// Metadata resolves a ref exactly as Get does, including pins and the view's
+// full filter. It avoids cloning the schemas a second time for the result.
+func (v *View) Metadata(ref string) (CapabilityMetadata, bool) {
+	k, rc, _, ok := v.resolve(ref)
+	if !ok {
+		return CapabilityMetadata{}, false
+	}
+	c := rc.capab
+	ready, _ := v.reg.readyOf(k, hasCheck(c))
+	return CapabilityMetadata{
+		Identity: identityOf(c), Effects: c.Effects, Ready: ready,
+		Requires: append([]string(nil), c.Requires...),
+	}, true
+}
+
+// ChangeSignal returns a shared, one-shot invalidation channel. Capture it
+// before reading registry state. It closes synchronously on the next registry
+// or readiness change. Capture a new signal when rebuilding the projection.
+// Changes to state captured by a filter do not fire this signal. Recheck a
+// dynamic view on every request. Use Watch for a context-scoped event stream.
+func (r *Registry) ChangeSignal() <-chan struct{} { return r.changedChan() }
+
 // Watch fires (coalesced) whenever the registry's List or readiness may
 // have changed. Receivers should re-List and diff. The channel closes when
 // ctx ends.
@@ -421,11 +452,12 @@ func (r *Registry) purgeJobs() {
 
 // --- Registry acting as View(All) ---
 
-func (r *Registry) List() []Entry                { return r.allView.List() }
-func (r *Registry) All() []Entry                 { return r.allView.All() }
-func (r *Registry) Get(ref string) (Entry, bool) { return r.allView.Get(ref) }
-func (r *Registry) Job(id string) (*Job, bool)   { return r.allView.Job(id) }
-func (r *Registry) Jobs(f JobFilter) []JobStatus { return r.allView.Jobs(f) }
+func (r *Registry) List() []Entry                                  { return r.allView.List() }
+func (r *Registry) All() []Entry                                   { return r.allView.All() }
+func (r *Registry) Get(ref string) (Entry, bool)                   { return r.allView.Get(ref) }
+func (r *Registry) Metadata(ref string) (CapabilityMetadata, bool) { return r.allView.Metadata(ref) }
+func (r *Registry) Job(id string) (*Job, bool)                     { return r.allView.Job(id) }
+func (r *Registry) Jobs(f JobFilter) []JobStatus                   { return r.allView.Jobs(f) }
 func (r *Registry) Watch(ctx context.Context) <-chan struct{} {
 	return r.allView.Watch(ctx)
 }

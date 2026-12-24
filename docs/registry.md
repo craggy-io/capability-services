@@ -68,7 +68,7 @@ Views and listings:
 
 - `(*Registry).View(f) *View`; filters `All`, `Match(globs...)`, `Tagged(tags...)`,
   `ReadOnlyOnly`, `And`, `Or`, `Not`; `Select(caps, f)` before `Add`.
-- `(*View).List`, `All`, `Get(ref)`, `Descriptors(all)`, `Groups`, `Allows`,
+- `(*View).List`, `All`, `Get(ref)`, `Metadata(ref)`, `Descriptors(all)`, `Groups`, `Allows`,
   `Intersect`, `Registry`, `Watch(ctx)`. The `Registry` has the same listing,
   invoke and job methods, acting as `View(All)`.
 - `Entry` (a `Capability` plus `Current`, `SupersededBy`, `Group`, `Ready`,
@@ -124,6 +124,15 @@ Projection helpers: `DescriptionNotes`, `SubjectNote`, `ExampleNote`.
   twice to restrict it.
 - A ref outside the view is `not_found` in `Get`, `Invoke`, `Start`, `Job` and
   every projection.
+- `Metadata(ref)` uses the same filters, pin and version resolution as `Get`.
+  It returns just the identity, effects, required calls and readiness. Use it
+  for frequent lookups that need no handler, examples or schemas.
+- For a local projection of a fixed policy, capture `r.ChangeSignal()` before
+  reading the registry. A registration, removal or readiness change closes
+  that channel before the update returns. Rebuild with a fresh signal.
+  A filter can depend on mutable state outside the registry. Always recheck
+  such a view, even when its registry signal is unchanged. A stored lookup
+  never replaces the view's enforcement at invocation.
 - Nested calls are clamped. The registry puts the effective view on every handler
   context (`ViewFrom`). `Start` intersects its receiver with `ViewFrom(ctx)`, so a
   handler that calls `r.Invoke` (the whole registry) from inside an agent's call

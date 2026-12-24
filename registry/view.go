@@ -179,12 +179,59 @@ func (v *View) Metadata(ref string) (CapabilityMetadata, bool) {
 	if !ok {
 		return CapabilityMetadata{}, false
 	}
-	c := rc.capab
-	ready, _ := v.reg.readyOf(k, hasCheck(c))
+	ready, _ := v.reg.readyOf(k, hasCheck(rc.capab))
+	return metadataOf(rc.capab, ready), true
+}
+
+func metadataOf(c Capability, ready bool) CapabilityMetadata {
 	return CapabilityMetadata{
 		Identity: identityOf(c), Effects: c.Effects, Ready: ready,
 		Requires: append([]string(nil), c.Requires...),
-	}, true
+	}
+}
+
+// Inventory reads metadata for every visible version and full entries for
+// just the identities selected by detail. Both lists use one registration
+// snapshot and are sorted by name then version. A nil detail selects none.
+// Use this when building an index that needs schemas for only some entries.
+// The view's filter still receives the complete capability, and a pinned
+// view lists only its own closure, even after a live replacement.
+func (v *View) Inventory(detail func(Identity) bool) ([]CapabilityMetadata, []Entry) {
+	s := v.reg.snap.Load()
+	caps := s.caps
+	if v.pin != nil {
+		s, caps = v.pin.snap, v.pin.caps
+	}
+	all := make([]CapabilityMetadata, 0, len(caps))
+	var selected []Entry
+	for k, rc := range caps {
+		c := rc.capab
+		if !v.Allows(c) {
+			continue
+		}
+		var ready bool
+		if detail != nil && detail(identityOf(c)) {
+			e := v.entry(s, k, rc, cloneCapability(c))
+			selected = append(selected, e)
+			ready = e.Ready
+		} else {
+			ready, _ = v.reg.readyOf(k, hasCheck(c))
+		}
+		all = append(all, metadataOf(c, ready))
+	}
+	sort.Slice(all, func(i, j int) bool {
+		if all[i].Name != all[j].Name {
+			return all[i].Name < all[j].Name
+		}
+		return all[i].Version < all[j].Version
+	})
+	sort.Slice(selected, func(i, j int) bool {
+		if selected[i].Name != selected[j].Name {
+			return selected[i].Name < selected[j].Name
+		}
+		return selected[i].Version < selected[j].Version
+	})
+	return all, selected
 }
 
 // ChangeSignal returns a shared, one-shot invalidation channel. Capture it
@@ -456,8 +503,11 @@ func (r *Registry) List() []Entry                                  { return r.al
 func (r *Registry) All() []Entry                                   { return r.allView.All() }
 func (r *Registry) Get(ref string) (Entry, bool)                   { return r.allView.Get(ref) }
 func (r *Registry) Metadata(ref string) (CapabilityMetadata, bool) { return r.allView.Metadata(ref) }
-func (r *Registry) Job(id string) (*Job, bool)                     { return r.allView.Job(id) }
-func (r *Registry) Jobs(f JobFilter) []JobStatus                   { return r.allView.Jobs(f) }
+func (r *Registry) Inventory(detail func(Identity) bool) ([]CapabilityMetadata, []Entry) {
+	return r.allView.Inventory(detail)
+}
+func (r *Registry) Job(id string) (*Job, bool)   { return r.allView.Job(id) }
+func (r *Registry) Jobs(f JobFilter) []JobStatus { return r.allView.Jobs(f) }
 func (r *Registry) Watch(ctx context.Context) <-chan struct{} {
 	return r.allView.Watch(ctx)
 }

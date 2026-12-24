@@ -103,6 +103,75 @@ func TestMetadataDynamicFilterSeesFullIsolatedCapability(t *testing.T) {
 	}
 }
 
+func TestInventoryVisibilityAndOwnership(t *testing.T) {
+	r := registry.New(registry.CheckEvery(0))
+	defer r.Close()
+	a := constCap("sample.apply", "", "first", "sample.dep@1")
+	b := constCap("sample.apply", "", "second")
+	b.Version = 2
+	mustAdd(t, r, a, b, echoCap("sample.dep"), addCap())
+	v := r.View(func(c registry.Capability) bool {
+		if c.Name != "math.add" {
+			return c.Name == "sample.apply"
+		}
+		complete := c.Input.Properties["a"] != nil && c.Output.Properties["sum"] != nil && c.Handler != nil
+		delete(c.Input.Properties, "a")
+		return complete
+	})
+	var seen int
+	all, entries := v.Inventory(func(id registry.Identity) bool {
+		seen++
+		if id.Name == "sample.dep" {
+			t.Fatal("selector saw a filtered capability")
+		}
+		return id.Version == 1
+	})
+	if seen != 3 || len(all) != 3 || len(entries) != 2 ||
+		all[0].Name != "math.add" || all[1].Ref() != "sample.apply@1" || all[2].Ref() != "sample.apply@2" ||
+		entries[0].Input.Properties["a"] == nil || entries[1].Ref() != "sample.apply@1" || entries[1].Current {
+		t.Fatalf("inventory mismatch: %+v, %+v", all, entries)
+	}
+	all[1].Requires[0] = "different"
+	if entries[1].Requires[0] != "sample.dep@1" {
+		t.Fatal("metadata shared its slice with the entry")
+	}
+	entries[1].Requires[0] = "changed"
+	delete(entries[0].Input.Properties, "a")
+	full, _ := r.Get("math.add")
+	next, detail := r.Inventory(nil)
+	if len(detail) != 0 || len(next) != 4 || next[1].Requires[0] != "sample.dep@1" || full.Input.Properties["a"] == nil {
+		t.Fatal("inventory mutation escaped")
+	}
+}
+
+func TestInventoryPinAndConcurrentPublication(t *testing.T) {
+	r := registry.New(registry.CheckEvery(0))
+	defer r.Close()
+	mustAdd(t, r, constCap("sample.apply", "", "first", "sample.dep"), echoCap("sample.dep"))
+	pin, err := r.View(nil).Pin("sample.apply")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var once sync.Once
+	all, entries := r.Inventory(func(id registry.Identity) bool {
+		once.Do(func() {
+			if err := r.Replace("sample", constCap("sample.apply", "", "updated")); err != nil {
+				t.Fatal(err)
+			}
+		})
+		return true
+	})
+	if len(all) != 2 || len(entries) != 2 || all[0].Origin.Digest != "first" || entries[0].Origin != all[0].Origin {
+		t.Fatal("mixed two registration snapshots", all)
+	}
+	live, _ := r.Inventory(nil)
+	frozen, selected := pin.View().Intersect(r.View(registry.Match("sample.apply"))).Inventory(func(registry.Identity) bool { return true })
+	if len(live) != 1 || live[0].Origin.Digest != "updated" || len(frozen) != 1 || len(selected) != 1 ||
+		frozen[0].Origin.Digest != "first" || selected[0].Origin != frozen[0].Origin {
+		t.Fatal("lost version pin or intersected filter", live, frozen)
+	}
+}
+
 func TestMetadataConcurrentReplace(t *testing.T) {
 	r := registry.New()
 	defer r.Close()

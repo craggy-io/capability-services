@@ -68,7 +68,7 @@ Views and listings:
 
 - `(*Registry).View(f) *View`; filters `All`, `Match(globs...)`, `Tagged(tags...)`,
   `ReadOnlyOnly`, `And`, `Or`, `Not`; `Select(caps, f)` before `Add`.
-- `(*View).List`, `All`, `Get(ref)`, `Metadata(ref)`, `Descriptors(all)`, `Groups`, `Allows`,
+- `(*View).List`, `All`, `Get(ref)`, `Metadata(ref)`, `Inventory(detail)`, `Descriptors(all)`, `Groups`, `Allows`,
   `Intersect`, `Registry`, `Watch(ctx)`. The `Registry` has the same listing,
   invoke and job methods, acting as `View(All)`.
 - `Entry` (a `Capability` plus `Current`, `SupersededBy`, `Group`, `Ready`,
@@ -127,6 +127,12 @@ Projection helpers: `DescriptionNotes`, `SubjectNote`, `ExampleNote`.
 - `Metadata(ref)` uses the same filters, pin and version resolution as `Get`.
   It returns just the identity, effects, required calls and readiness. Use it
   for frequent lookups that need no handler, examples or schemas.
+- `Inventory(detail)` returns metadata for all visible versions and full entries
+  for just the identities selected by `detail`. Both lists describe the same
+  registration snapshot, in name and version order. Pass `nil` for metadata
+  only. A pinned view includes only its closure. The filter still sees a
+  complete, isolated capability before the detail selector runs. Readiness
+  is sampled per entry. Inventory does not grant permission to invoke.
 - For a local projection of a fixed policy, capture `r.ChangeSignal()` before
   reading the registry. A registration, removal or readiness change closes
   that channel before the update returns. Rebuild with a fresh signal.

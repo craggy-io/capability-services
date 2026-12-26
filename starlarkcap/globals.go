@@ -41,6 +41,8 @@ import (
 
 	sl "go.starlark.net/starlark"
 
+	"github.com/craggy-io/script-services/schema"
+	"github.com/craggy-io/script-services/stdlib"
 	"github.com/craggy-io/script-services/values"
 
 	"github.com/craggy-io/capability-services/registry"
@@ -138,10 +140,13 @@ func capabilityTree(entries []registry.Entry) map[string]*capNode {
 	return roots
 }
 
-// dict builds the predeclared names: one namespace per top-level
-// capability segment, call(), and jobs.start.
+// dict builds the predeclared names: deterministic pure stdlib modules
+// (json, math, hash, schema) unless shadowed by a registered capability
+// namespace, one namespace per top-level capability segment, call(), and
+// jobs.start.
 func (g *globals) dict() sl.StringDict {
-	root := sl.StringDict{}
+	root := stdlib.Modules()
+	root["schema"] = schema.Module()
 	if g.view != nil {
 		for k, node := range capabilityTree(g.view.List()) {
 			root[k] = g.buildNode(k, node)

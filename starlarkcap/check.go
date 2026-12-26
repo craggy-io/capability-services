@@ -1,8 +1,11 @@
 package starlarkcap
 
 import (
+	"strings"
+
 	"github.com/craggy-io/script-services/check"
 	"github.com/craggy-io/script-services/modules"
+	"github.com/craggy-io/script-services/stdlib"
 
 	"github.com/craggy-io/capability-services/registry"
 )
@@ -92,9 +95,17 @@ func Env(v *registry.View) check.Env {
 		"call":       resolve,
 		"jobs.start": resolve,
 	}}
+	top := map[string]bool{}
 	if v != nil {
 		for _, e := range v.List() {
 			env.Callables = append(env.Callables, callableOf(e))
+			first, _, _ := strings.Cut(e.Name, ".")
+			top[first] = true
+		}
+	}
+	for _, name := range append([]string{"schema"}, stdlib.Names()...) {
+		if !top[name] {
+			env.Predeclared = append(env.Predeclared, name)
 		}
 	}
 	return env

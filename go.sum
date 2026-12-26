@@ -1,7 +1,7 @@
 github.com/craggy-io/foundation-kit v0.0.0-20261224142413-3cc0e68f3e7c h1:ZKDvW+G4rBEReoH3LFNExzPd+jXe9Qa3Ya62K06zGS4=
 github.com/craggy-io/foundation-kit v0.0.0-20261224142413-3cc0e68f3e7c/go.mod h1:grT6r7EVfoxyZ6/GiQuocUvqLOCAsMSh5oOwdzwuHdg=
-github.com/craggy-io/script-services v0.1.1-0.20261218003641-63c376061262 h1:+bWqKT6Ii1KV0sdcas6jxmBn3ZjbLPuhNVv3Q+of8MA=
-github.com/craggy-io/script-services v0.1.1-0.20261218003641-63c376061262/go.mod h1:XnpOJSKSyqO9uoW/UEsVHr3NDSANkY7xY4i+ctm1pHw=
+github.com/craggy-io/script-services v0.1.1-0.20261226220627-e1ec5f4d4131 h1:f0cWE9sXSmTS0OHpe1TXeccFeOlsU3/xDkVaHbYdyZo=
+github.com/craggy-io/script-services v0.1.1-0.20261226220627-e1ec5f4d4131/go.mod h1:XnpOJSKSyqO9uoW/UEsVHr3NDSANkY7xY4i+ctm1pHw=
 github.com/dlclark/regexp2 v1.11.0 h1:G/nrcoOa7ZXlpoa/91N3X7mM3r8eIlMBBJZvsz/mxKI=
 github.com/dlclark/regexp2 v1.11.0/go.mod h1:DHkYz0B9wPfa6wondMfaivmHpzrQ3v9q8cnmRbL6yW8=
 github.com/golang-jwt/jwt/v5 v5.3.1 h1:kYf81DTWFe7t+1VvL7eS+jKFVWaUnK9cB1qbwn63YCY=

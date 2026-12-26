@@ -25,6 +25,7 @@ import (
 	"github.com/craggy-io/script-services/script"
 	"github.com/craggy-io/script-services/starcompile"
 	"github.com/craggy-io/script-services/startest"
+	"github.com/craggy-io/script-services/stdlib"
 	"github.com/craggy-io/script-services/types"
 	"github.com/craggy-io/script-services/values"
 
@@ -198,9 +199,12 @@ func compilers(opts LoadOptions) []bundle.AnyCompiler {
 // compiler is the Script compiler under opts.
 func compiler(opts LoadOptions) bundle.AnyCompiler {
 	lim := opts.limits()
+	modPre := stdlib.Modules()
+	modPre["schema"] = schema.Module()
+	checkNames := append([]string{"capability", "schema"}, stdlib.Names()...)
 	sopts := starcompile.Options{
-		Check:             check.Env{Predeclared: []string{"capability", "schema"}, Noun: noun},
-		ModulePredeclared: sl.StringDict{"schema": schema.Module()},
+		Check:             check.Env{Predeclared: checkNames, Noun: noun},
+		ModulePredeclared: modPre,
 		Limits:            lim,
 	}
 	return bundle.Compile(Script, func(ctx context.Context, c bundle.Contribution) (bundle.Compiled[*File], []bundle.Diagnostic) {
@@ -268,12 +272,14 @@ func compileFile(ctx context.Context, u *starcompile.Unit, opts LoadOptions, lim
 		defs = append(defs, cp)
 		return sl.None, nil
 	}
+	modPre := stdlib.Modules()
+	modPre["schema"] = schemaMod
+	filePre := stdlib.Modules()
+	filePre["capability"] = sl.NewBuiltin("capability", collect)
+	filePre["schema"] = schemaMod
 	ex, err := u.Exec(ctx, starcompile.ExecOptions{
-		Predeclared: sl.StringDict{
-			"capability": sl.NewBuiltin("capability", collect),
-			"schema":     schemaMod,
-		},
-		ModulePredeclared: sl.StringDict{"schema": schemaMod},
+		Predeclared:       filePre,
+		ModulePredeclared: modPre,
 		Print:             opts.Print,
 	})
 	done.Store(true)

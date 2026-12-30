@@ -38,6 +38,7 @@ func TestCachePolicyValidationAndProjection(t *testing.T) {
 				ForceParam:   "force",
 				TimeoutParam: "timeoutSeconds",
 				Recheck:      &registry.CacheRecheck{Every: 50},
+				Compare:      []string{"databaseId"},
 			}),
 		),
 		registry.Func("lookup.listing", "Lookup listing",
@@ -81,8 +82,9 @@ func TestCachePolicyValidationAndProjection(t *testing.T) {
 	// Mutating descriptor must not mutate snapshot.
 	desc.Cache.Params[0] = "mutated"
 	desc.Cache.Recheck.Every = 1
+	desc.Cache.Compare[0] = "mutated"
 	again, _ := r.Get("build.database")
-	if again.Cache.Params[0] != "language" || again.Cache.Recheck.Every != 50 {
+	if again.Cache.Params[0] != "language" || again.Cache.Recheck.Every != 50 || again.Cache.Compare[0] != "databaseId" {
 		t.Fatalf("mutating descriptor mutated snapshot: %+v", again.Cache)
 	}
 }
@@ -105,6 +107,41 @@ func TestCachePolicyRejectsInvalidDeclarations(t *testing.T) {
 			name: "never_with_extra_fields",
 			cap:  registry.Func("bad.never", "bad", noop, registry.WithCache(registry.CachePolicy{Kind: "never", Params: []string{"language"}})),
 			want: "accepts no other policy fields",
+		},
+		{
+			name: "never_with_compare",
+			cap:  registry.Func("bad.nevercompare", "bad", noop, registry.WithCache(registry.CachePolicy{Kind: "never", Compare: []string{"databaseId"}})),
+			want: "accepts no other policy fields",
+		},
+		{
+			name: "compare_unknown_output",
+			cap: registry.Func("bad.compare", "bad", noop, registry.WithCache(registry.CachePolicy{
+				Kind: registry.CacheDeterministic, Compare: []string{"nope"},
+			})),
+			want: "is not in output schema",
+		},
+		{
+			name: "compare_twice",
+			cap: registry.Func("bad.comparetwice", "bad", noop, registry.WithCache(registry.CachePolicy{
+				Kind: registry.CacheDeterministic, Compare: []string{"databaseId", " databaseId"},
+			})),
+			want: "appears twice",
+		},
+		{
+			name: "compare_optional_output",
+			cap: registry.Func("bad.compareoptional", "bad", func(_ context.Context, _ cacheBuildIn) (struct {
+				Digest string `json:"digest,omitempty"`
+			}, error) {
+				panic("not called")
+			}, registry.WithCache(registry.CachePolicy{Kind: registry.CacheDeterministic, Compare: []string{"digest"}})),
+			want: "must be a required output",
+		},
+		{
+			name: "compare_on_timed",
+			cap: registry.Func("bad.comparetimed", "bad", noop, registry.WithCache(registry.CachePolicy{
+				Kind: registry.CacheTimed, Seconds: 60, Compare: []string{"databaseId"},
+			})),
+			want: "only supported on deterministic policies",
 		},
 		{
 			name: "omitted_input_field",

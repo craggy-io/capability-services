@@ -44,6 +44,12 @@ type CachePolicy struct {
 	TimeoutParam    string        `json:"timeoutParam,omitempty" yaml:"timeout_param,omitempty"`
 	Seconds         int64         `json:"seconds,omitempty" yaml:"seconds,omitempty"`
 	Recheck         *CacheRecheck `json:"recheck,omitempty" yaml:"recheck,omitempty"`
+	// Compare names the output fields that identify a result. Two computations
+	// agree when these fields are equal, whatever the rest of the output and the
+	// bytes of its artifacts. Without it the whole output and every artifact
+	// must be the same. It is for a tool that writes equal content in different
+	// bytes, and the fields must then measure that content.
+	Compare []string `json:"compare,omitempty" yaml:"compare,omitempty"`
 }
 
 func cloneCachePolicy(p *CachePolicy) *CachePolicy {
@@ -54,6 +60,7 @@ func cloneCachePolicy(p *CachePolicy) *CachePolicy {
 	cp.Inputs = append([]string(nil), p.Inputs...)
 	cp.Params = append([]string(nil), p.Params...)
 	cp.EnvProfiles = append([]string(nil), p.EnvProfiles...)
+	cp.Compare = append([]string(nil), p.Compare...)
 	if p.Recheck != nil {
 		rc := *p.Recheck
 		cp.Recheck = &rc
@@ -222,7 +229,7 @@ func normalizeCachePolicy(c *Capability) error {
 		if len(p.Inputs) > 0 || len(p.Params) > 0 || strings.TrimSpace(p.Implementation) != "" ||
 			len(p.EnvProfiles) > 0 || strings.TrimSpace(p.EnvProfileParam) != "" ||
 			strings.TrimSpace(p.ForceParam) != "" || strings.TrimSpace(p.TimeoutParam) != "" ||
-			p.Seconds != 0 || p.Recheck != nil {
+			p.Seconds != 0 || p.Recheck != nil || len(p.Compare) > 0 {
 			return Errorf(Invalid, "%s: cache policy kind=%q accepts no other policy fields", c.Name, CacheNever)
 		}
 		c.Cache = p
@@ -271,6 +278,24 @@ func normalizeCachePolicy(c *Capability) error {
 		if p.Recheck != nil {
 			return Errorf(Invalid, "%s: cache recheck is only supported on deterministic policies", c.Name)
 		}
+		if len(p.Compare) > 0 {
+			return Errorf(Invalid, "%s: cache compare is only supported on deterministic policies", c.Name)
+		}
+	}
+
+	for i, raw := range p.Compare {
+		f := strings.TrimSpace(raw)
+		if _, ok := c.Output.Properties[f]; !ok {
+			return Errorf(Invalid, "%s: cache.compare field %q is not in output schema", c.Name, raw)
+		}
+		if slices.Contains(p.Compare[:i], f) {
+			return Errorf(Invalid, "%s: cache.compare field %q appears twice", c.Name, f)
+		}
+		// An optional field that is absent twice would agree without evidence.
+		if !slices.Contains(c.Output.Required, f) {
+			return Errorf(Invalid, "%s: cache.compare field %q must be a required output", c.Name, f)
+		}
+		p.Compare[i] = f
 	}
 
 	// Map declared artifact input fields by top-level property name. Nested

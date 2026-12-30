@@ -742,6 +742,7 @@ func getCachePolicy(kw map[string]sl.Value) (*registry.CachePolicy, error) {
 		"timeout_param":     true,
 		"seconds":           true,
 		"recheck":           true,
+		"compare":           true,
 	}
 	for k := range m {
 		if !allowed[k] {
@@ -816,6 +817,9 @@ func getCachePolicy(kw map[string]sl.Value) (*registry.CachePolicy, error) {
 		return nil, err
 	}
 	if pol.TimeoutParam, err = readStr("timeout_param"); err != nil {
+		return nil, err
+	}
+	if pol.Compare, err = readStrs("compare"); err != nil {
 		return nil, err
 	}
 	if secs, present, err := readInt64(m, "seconds", "cache.seconds"); err != nil {

@@ -58,6 +58,7 @@ capability(
         "env_profiles": ["codeql-database"],
         "force_param": "force",
         "recheck": {"every": 25},
+        "compare": ["treeId"],
     },
     run = _inner,
 )
@@ -93,7 +94,8 @@ capability(
 	}
 
 	e, ok := r.Get("demo.build-inner")
-	if !ok || e.Cache == nil || e.Cache.Kind != "deterministic" || e.Cache.Recheck == nil || e.Cache.Recheck.Every != 25 {
+	if !ok || e.Cache == nil || e.Cache.Kind != "deterministic" || e.Cache.Recheck == nil || e.Cache.Recheck.Every != 25 ||
+		len(e.Cache.Compare) != 1 || e.Cache.Compare[0] != "treeId" {
 		t.Fatalf("unexpected registered cache policy: %+v", e.Cache)
 	}
 

@@ -181,6 +181,7 @@ func (v *View) Start(ctx context.Context, ref string, in json.RawMessage) (*Job,
 	base := context.WithoutCancel(ctx)
 	jctx, cancel := context.WithCancel(base)
 	job.cancel = cancel
+	jctx = activateCallOutcome(ctx, jctx)
 	jctx = context.WithValue(jctx, jobKey, &jobCtx{id: job.id, progress: job.reportProgress, life: jctx})
 	// The handler's view is the effective (clamped) view.
 	jctx = WithView(jctx, ev)

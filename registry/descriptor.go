@@ -32,6 +32,7 @@ type Descriptor struct {
 	ArtifactInputs  []string        `json:"artifactInputs,omitempty"`
 	ArtifactOutputs []string        `json:"artifactOutputs,omitempty"`
 	Provenance      string          `json:"provenance,omitempty"`
+	Cache           *CachePolicy    `json:"cache,omitempty"`
 	Long            bool            `json:"long,omitempty"`
 	HeartbeatMs  int64           `json:"heartbeatMs,omitempty"`
 	HasCheck     bool            `json:"hasCheck,omitempty"`
@@ -86,6 +87,7 @@ func (e Entry) Descriptor() Descriptor {
 		ArtifactInputs:  append([]string(nil), e.ArtifactInputs...),
 		ArtifactOutputs: append([]string(nil), e.ArtifactOutputs...),
 		Provenance:      e.Provenance,
+		Cache:           cloneCachePolicy(e.Cache),
 		Long:            e.Long,
 		HeartbeatMs: e.Heartbeat.Milliseconds(), HasCheck: hasCheck(e.Capability),
 		Current: e.Current, SupersededBy: append([]string(nil), e.SupersededBy...), Group: e.Group,

@@ -43,6 +43,7 @@ type Capability struct {
 	ArtifactInputs  []string                        // declared field paths in Input carrying artifact IDs (e.g. "apk", "items[]")
 	ArtifactOutputs []string                        // declared field paths in Output carrying artifact IDs
 	Provenance      string                          // "" or ProvenanceDerived ("derived")
+	Cache           *CachePolicy                    // optional result-cache intent validated against Input/Output (ADR 0047)
 	Long            bool                            // projections start it as a job instead of waiting for it
 	Heartbeat       time.Duration                   // a job with no Progress for this long shows as stalled; 0 = 30s
 	Check           func(ctx context.Context) error // optional readiness check

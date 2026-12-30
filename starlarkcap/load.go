@@ -539,7 +539,7 @@ var capabilityKwargs = map[string]bool{
 	"name": true, "version": true, "title": true, "description": true,
 	"input": true, "output": true, "effects": true, "tags": true,
 	"supersedes": true, "requires": true, "accepts": true, "emits": true, "dependencies": true, "long": true,
-	"artifact_inputs": true, "artifact_outputs": true, "provenance": true,
+	"artifact_inputs": true, "artifact_outputs": true, "provenance": true, "cache": true,
 	"heartbeat": true, "run": true, "check": true,
 }
 
@@ -680,6 +680,9 @@ func buildCapability(args sl.Tuple, kwargs []sl.Tuple, lim script.Limits, print 
 	if c.Provenance, err = getString("provenance"); err != nil {
 		return c, err
 	}
+	if c.Cache, err = getCachePolicy(kw); err != nil {
+		return c, err
+	}
 	if v, ok := kw["long"]; ok {
 		b, ok := v.(sl.Bool)
 		if !ok {
@@ -715,6 +718,133 @@ func buildCapability(args sl.Tuple, kwargs []sl.Tuple, lim script.Limits, print 
 
 // getSubjects reads accepts or emits. Each entry is a type string, or a
 // dict with "type" and an optional "level". Both values stay opaque.
+func getCachePolicy(kw map[string]sl.Value) (*registry.CachePolicy, error) {
+	v, ok := kw["cache"]
+	if !ok || v == sl.None {
+		return nil, nil
+	}
+	gv, err := values.ToGo(v)
+	if err != nil {
+		return nil, fmt.Errorf("capability: cache: %w", err)
+	}
+	m, ok := gv.(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("capability: cache must be a dict")
+	}
+	allowed := map[string]bool{
+		"kind":              true,
+		"inputs":            true,
+		"params":            true,
+		"implementation":    true,
+		"env_profiles":      true,
+		"env_profile_param": true,
+		"force_param":       true,
+		"timeout_param":     true,
+		"seconds":           true,
+		"recheck":           true,
+	}
+	for k := range m {
+		if !allowed[k] {
+			return nil, fmt.Errorf("capability: cache: unknown field %q", k)
+		}
+	}
+	readStr := func(key string) (string, error) {
+		raw, present := m[key]
+		if !present || raw == nil {
+			return "", nil
+		}
+		s, ok := raw.(string)
+		if !ok {
+			return "", fmt.Errorf("capability: cache.%s must be a string", key)
+		}
+		return s, nil
+	}
+	readStrs := func(key string) ([]string, error) {
+		raw, present := m[key]
+		if !present || raw == nil {
+			return nil, nil
+		}
+		lst, ok := raw.([]any)
+		if !ok {
+			return nil, fmt.Errorf("capability: cache.%s must be a list of strings", key)
+		}
+		out := make([]string, 0, len(lst))
+		for _, item := range lst {
+			s, ok := item.(string)
+			if !ok {
+				return nil, fmt.Errorf("capability: cache.%s must be a list of strings", key)
+			}
+			out = append(out, s)
+		}
+		return out, nil
+	}
+	readInt64 := func(src map[string]any, key, label string) (int64, bool, error) {
+		raw, present := src[key]
+		if !present || raw == nil {
+			return 0, false, nil
+		}
+		switch n := raw.(type) {
+		case int64:
+			return n, true, nil
+		case int:
+			return int64(n), true, nil
+		default:
+			return 0, false, fmt.Errorf("capability: %s must be an integer", label)
+		}
+	}
+
+	var pol registry.CachePolicy
+	if pol.Kind, err = readStr("kind"); err != nil {
+		return nil, err
+	}
+	if pol.Inputs, err = readStrs("inputs"); err != nil {
+		return nil, err
+	}
+	if pol.Params, err = readStrs("params"); err != nil {
+		return nil, err
+	}
+	if pol.Implementation, err = readStr("implementation"); err != nil {
+		return nil, err
+	}
+	if pol.EnvProfiles, err = readStrs("env_profiles"); err != nil {
+		return nil, err
+	}
+	if pol.EnvProfileParam, err = readStr("env_profile_param"); err != nil {
+		return nil, err
+	}
+	if pol.ForceParam, err = readStr("force_param"); err != nil {
+		return nil, err
+	}
+	if pol.TimeoutParam, err = readStr("timeout_param"); err != nil {
+		return nil, err
+	}
+	if secs, present, err := readInt64(m, "seconds", "cache.seconds"); err != nil {
+		return nil, err
+	} else if present {
+		pol.Seconds = secs
+	}
+	if rawRecheck, present := m["recheck"]; present && rawRecheck != nil {
+		rm, ok := rawRecheck.(map[string]any)
+		if !ok {
+			return nil, fmt.Errorf("capability: cache.recheck must be a dict")
+		}
+		for k := range rm {
+			if k != "every" {
+				return nil, fmt.Errorf("capability: cache.recheck: unknown field %q", k)
+			}
+		}
+		every, hasEvery, err := readInt64(rm, "every", "cache.recheck.every")
+		if err != nil {
+			return nil, err
+		}
+		if !hasEvery || every > math.MaxInt32 || every < math.MinInt32 {
+			return nil, fmt.Errorf("capability: cache.recheck.every is required and must fit int")
+		}
+		pol.Recheck = &registry.CacheRecheck{Every: int(every)}
+	}
+	return &pol, nil
+}
+
 func getDependencies(kw map[string]sl.Value) ([]registry.Dependency, error) {
 	v, ok := kw["dependencies"]
 	if !ok || v == sl.None {
@@ -900,9 +1030,10 @@ func timedOut(ctx, tctx context.Context) bool {
 
 // runCtx is the `ctx` value passed to script run/check functions.
 type runCtx struct {
-	ctx  context.Context
-	name string
-	rt   runtimeHooks
+	ctx         context.Context
+	name        string
+	rt          runtimeHooks
+	lastOutcome registry.CallOutcome
 }
 
 func (rc *runCtx) String() string        { return "<ctx " + rc.name + ">" }
@@ -925,6 +1056,8 @@ func (rc *runCtx) Attr(name string) (sl.Value, error) {
 		_ = d.SetKey(sl.String("kind"), sl.String(c.Kind))
 		_ = d.SetKey(sl.String("session"), sl.String(c.Session))
 		return d, nil
+	case "last_call_meta":
+		return sl.NewBuiltin("ctx.last_call_meta", rc.lastCallMeta).BindReceiver(rc), nil
 	case "log":
 		return sl.NewBuiltin("ctx.log", rc.log).BindReceiver(rc), nil
 	case "progress":
@@ -939,7 +1072,7 @@ func (rc *runCtx) Attr(name string) (sl.Value, error) {
 	return nil, nil
 }
 func (rc *runCtx) AttrNames() []string {
-	return []string{"call", "caller", "job_id", "log", "progress", "setting", "start"}
+	return []string{"call", "caller", "job_id", "last_call_meta", "log", "progress", "setting", "start"}
 }
 
 var _ sl.HasAttrs = (*runCtx)(nil)
@@ -1090,6 +1223,17 @@ func (rc *runCtx) progress(thread *sl.Thread, b *sl.Builtin, args sl.Tuple, kwar
 	return sl.None, nil
 }
 
+func (rc *runCtx) lastCallMeta(_ *sl.Thread, _ *sl.Builtin, args sl.Tuple, kwargs []sl.Tuple) (sl.Value, error) {
+	if len(args) != 0 || len(kwargs) != 0 {
+		return nil, fmt.Errorf("ctx.last_call_meta takes no arguments")
+	}
+	d := new(sl.Dict)
+	_ = d.SetKey(sl.String("reused"), sl.Bool(rc.lastOutcome.CacheReused))
+	_ = d.SetKey(sl.String("cache_key"), sl.String(rc.lastOutcome.CacheKey))
+	_ = d.SetKey(sl.String("reason"), sl.String(rc.lastOutcome.CacheReason))
+	return d, nil
+}
+
 // call invokes through the *caller's* view (ViewFrom the handler ctx), so a
 // script can never widen its caller's access. A call cut short by the
 // script's time limit (or the job's cancellation) cancels its job.
@@ -1102,7 +1246,10 @@ func (rc *runCtx) call(thread *sl.Thread, b *sl.Builtin, args sl.Tuple, kwargs [
 	if v == nil {
 		return nil, registry.Errorf(registry.Unavailable, "no view for this call")
 	}
-	return invokeVia(thread, rc.ctx, v, ref, nil, kwargs, true)
+	callCtx, outcome := registry.WithCallOutcome(rc.ctx)
+	val, err := invokeVia(thread, callCtx, v, ref, nil, kwargs, true)
+	rc.lastOutcome = outcome.Load()
+	return val, err
 }
 
 func (rc *runCtx) start(thread *sl.Thread, b *sl.Builtin, args sl.Tuple, kwargs []sl.Tuple) (sl.Value, error) {

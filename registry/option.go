@@ -255,6 +255,11 @@ func WithProvenance(mode string) Option {
 	return Option{capFn: func(c *Capability) { c.Provenance = mode }}
 }
 
+// WithCache declares the capability's result-caching intent (ADR 0047).
+func WithCache(p CachePolicy) Option {
+	return Option{capFn: func(c *Capability) { c.Cache = cloneCachePolicy(&p) }}
+}
+
 func applyCapOpts(c *Capability, opts []Option) {
 	for _, o := range opts {
 		if o.capFn != nil {

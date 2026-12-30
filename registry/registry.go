@@ -356,6 +356,9 @@ func normalize(c Capability) (capKey, resolvedCap, error) {
 	if err := normalizeProvenance(&c); err != nil {
 		return capKey{}, resolvedCap{}, err
 	}
+	if err := normalizeCachePolicy(&c); err != nil {
+		return capKey{}, resolvedCap{}, err
+	}
 	return capKey{c.Name, c.Version}, resolvedCap{c, inRes, outRes, registrations.Add(1)}, nil
 }
 
@@ -510,6 +513,7 @@ func cloneCapability(c Capability) Capability {
 	c.Emits = append([]Subject(nil), c.Emits...)
 	c.ArtifactInputs = append([]string(nil), c.ArtifactInputs...)
 	c.ArtifactOutputs = append([]string(nil), c.ArtifactOutputs...)
+	c.Cache = cloneCachePolicy(c.Cache)
 	if c.Examples != nil {
 		ex := make([]Example, len(c.Examples))
 		for i, e := range c.Examples {
